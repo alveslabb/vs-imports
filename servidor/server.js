@@ -68,10 +68,7 @@ function protegerAdmin(req, res, next) {
 app.post("/admin/login", (req, res) => {
     const { usuario, senha } = req.body;
 
-    if (
-        !process.env.ADMIN_USER ||
-        !process.env.ADMIN_PASSWORD
-    ) {
+    if (!process.env.ADMIN_USER || !process.env.ADMIN_PASSWORD) {
         return res.status(500).json({
             erro: "Configure ADMIN_USER e ADMIN_PASSWORD no ambiente."
         });
@@ -103,7 +100,11 @@ app.get("/admin", (req, res) => {
 // LISTAR PRODUTOS NO PAINEL
 
 app.get("/admin/produtos", protegerAdmin, (req, res) => {
-    res.json(lerProdutos());
+    try {
+        res.json(lerProdutos());
+    } catch (erro) {
+        res.status(500).json({ erro: erro.message });
+    }
 });
 
 // CADASTRAR PRODUTO
@@ -132,7 +133,9 @@ app.post("/admin/produtos", protegerAdmin, (req, res) => {
         let caminhoImagem = "";
 
         if (imagem && imagem.startsWith("data:image/")) {
-            const partes = imagem.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
+            const partes = imagem.match(
+                /^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/
+            );
 
             if (!partes) {
                 return res.status(400).json({
@@ -169,9 +172,7 @@ app.post("/admin/produtos", protegerAdmin, (req, res) => {
         res.status(201).json(novoProduto);
 
     } catch (erro) {
-        res.status(500).json({
-            erro: erro.message
-        });
+        res.status(500).json({ erro: erro.message });
     }
 });
 
@@ -204,7 +205,9 @@ app.put("/admin/produtos/:id", protegerAdmin, (req, res) => {
         let caminhoImagem = produto.imagem;
 
         if (imagem && imagem.startsWith("data:image/")) {
-            const partes = imagem.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
+            const partes = imagem.match(
+                /^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/
+            );
 
             if (!partes) {
                 return res.status(400).json({
@@ -240,9 +243,7 @@ app.put("/admin/produtos/:id", protegerAdmin, (req, res) => {
         });
 
     } catch (erro) {
-        res.status(500).json({
-            erro: erro.message
-        });
+        res.status(500).json({ erro: erro.message });
     }
 });
 
@@ -268,60 +269,65 @@ app.delete("/admin/produtos/:id", protegerAdmin, (req, res) => {
         });
 
     } catch (erro) {
-        res.status(500).json({
-            erro: erro.message
-        });
+        res.status(500).json({ erro: erro.message });
     }
 });
 
 // PRODUTOS DA VITRINE
 
 app.get("/catalogo-produtos", (req, res) => {
-    res.json(lerProdutos());
+    try {
+        const produtos = lerProdutos();
+        res.json(produtos);
+    } catch (erro) {
+        res.status(500).json({
+            erro: "Não foi possível carregar os produtos."
+        });
+    }
 });
 
 // FRETE - SUPERFRETE
 
 app.get("/frete", async (req, res) => {
     try {
-        const resposta = await fetch("https://api.superfrete.com/api/v0/calculator", {
-            method: "POST",
-            headers: {
-                "Authorization": "Bearer " + process.env.SUPERFRETE_TOKEN,
-                "User-Agent": "VS Imports - contato técnico",
-                "accept": "application/json",
-                "content-type": "application/json"
-            },
-            body: JSON.stringify({
-                from: {
-                    postal_code: "13905-710"
+        const resposta = await fetch(
+            "https://api.superfrete.com/api/v0/calculator",
+            {
+                method: "POST",
+                headers: {
+                    "Authorization": "Bearer " + process.env.SUPERFRETE_TOKEN,
+                    "User-Agent": "VS Imports - contato técnico",
+                    "accept": "application/json",
+                    "content-type": "application/json"
                 },
-                to: {
-                    postal_code: req.query.cep
-                },
-                package: {
-                    weight: 0.3,
-                    height: 5,
-                    width: 25,
-                    length: 35
-                },
-                services: "1,2",
-                options: {
-                    own_hand: false,
-                    receipt: false,
-                    use_insurance_value: false
-                }
-            })
-        });
+                body: JSON.stringify({
+                    from: {
+                        postal_code: "13905-710"
+                    },
+                    to: {
+                        postal_code: req.query.cep
+                    },
+                    package: {
+                        weight: 0.3,
+                        height: 5,
+                        width: 25,
+                        length: 35
+                    },
+                    services: "1,2",
+                    options: {
+                        own_hand: false,
+                        receipt: false,
+                        use_insurance_value: false
+                    }
+                })
+            }
+        );
 
         const dados = await resposta.json();
-
         res.status(resposta.status).json(dados);
 
     } catch (erro) {
-        res.status(500).json({
-            erro: erro.message
-        });
+        res.status(500).json({ erro: erro.message });
     }
 });
 
@@ -340,13 +346,10 @@ app.get("/teste-asaas", async (req, res) => {
         );
 
         const dados = await resposta.json();
-
         res.status(resposta.status).json(dados);
 
     } catch (erro) {
-        res.status(500).json({
-            erro: erro.message
-        });
+        res.status(500).json({ erro: erro.message });
     }
 });
 
@@ -383,13 +386,10 @@ app.post("/criar-cobranca", async (req, res) => {
         );
 
         const dados = await resposta.json();
-
         res.status(resposta.status).json(dados);
 
     } catch (erro) {
-        res.status(500).json({
-            erro: erro.message
-        });
+        res.status(500).json({ erro: erro.message });
     }
 });
 
@@ -400,6 +400,7 @@ app.post("/pedidos", (req, res) => {
         const pedidos = lerPedidos();
 
         const novoPedido = req.body;
+
         novoPedido.id = pedidos.length
             ? Math.max(...pedidos.map(p => Number(p.id) || 0)) + 1
             : 1;
@@ -410,9 +411,7 @@ app.post("/pedidos", (req, res) => {
         res.json(novoPedido);
 
     } catch (erro) {
-        res.status(500).json({
-            erro: erro.message
-        });
+        res.status(500).json({ erro: erro.message });
     }
 });
 
@@ -422,9 +421,7 @@ app.get("/pedidos", (req, res) => {
     try {
         res.json(lerPedidos());
     } catch (erro) {
-        res.status(500).json({
-            erro: erro.message
-        });
+        res.status(500).json({ erro: erro.message });
     }
 });
 
