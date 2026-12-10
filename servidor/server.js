@@ -51,18 +51,71 @@ function salvarPedidos(pedidos) {
 
 // AUTENTICAÇÃO DO ADMINISTRADOR
 
-let adminToken = "";
+function gerarToken() {
+    const payload = Buffer.from(JSON.stringify({
+        expiracao: Date.now() + 12 * 60 * 60 * 1000
+    })).toString("base64url");
+
+    const assinatura = crypto
+        .createHmac("sha256", process.env.ADMIN_PASSWORD)
+        .update(payload)
+        .digest("hex");
+
+    return `${payload}.${assinatura}`;
+}
 
 function protegerAdmin(req, res, next) {
     const token = req.headers.authorization;
 
-    if (!adminToken || token !== `Bearer ${adminToken}`) {
+    if (!token || !token.startsWith("Bearer ")) {
         return res.status(401).json({
             erro: "Acesso não autorizado."
         });
     }
 
-    next();
+    try {
+        if (!process.env.ADMIN_PASSWORD) {
+            throw new Error("Senha administrativa não configurada.");
+        }
+
+        const partes = token.replace("Bearer ", "").split(".");
+
+        if (partes.length !== 2) {
+            throw new Error("Token inválido.");
+        }
+
+        const [payload, assinatura] = partes;
+
+        const assinaturaCorreta = crypto
+            .createHmac("sha256", process.env.ADMIN_PASSWORD)
+            .update(payload)
+            .digest("hex");
+
+        const assinaturaBuffer = Buffer.from(assinatura);
+        const corretaBuffer = Buffer.from(assinaturaCorreta);
+
+        if (
+            assinaturaBuffer.length !== corretaBuffer.length ||
+            !crypto.timingSafeEqual(assinaturaBuffer, corretaBuffer)
+        ) {
+            throw new Error("Token inválido.");
+        }
+
+        const dados = JSON.parse(
+            Buffer.from(payload, "base64url").toString("utf8")
+        );
+
+        if (Date.now() > dados.expiracao) {
+            throw new Error("Token expirado.");
+        }
+
+        next();
+
+    } catch (erro) {
+        return res.status(401).json({
+            erro: "Acesso não autorizado."
+        });
+    }
 }
 
 app.post("/admin/login", (req, res) => {
@@ -83,11 +136,11 @@ app.post("/admin/login", (req, res) => {
         });
     }
 
-    adminToken = crypto.randomBytes(32).toString("hex");
+    const token = gerarToken();
 
     res.json({
         sucesso: true,
-        token: adminToken
+        token
     });
 });
 
